@@ -1,6 +1,6 @@
-## v2.2.2-pre.2 (prerelease)
+## v2.2.2 (patch)
 
-Changes since v2.2.2-pre.1:
+Changes since v2.2.1:
 
-- Bump Polyfill from 11.4.5 to 12.0.0 (dependabot[bot])
+- ci: call the shared Update SDKs workflow instead of the inline script (#168) (matt-edmondson)
 
