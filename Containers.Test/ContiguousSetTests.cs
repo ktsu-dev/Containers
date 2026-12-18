@@ -342,6 +342,19 @@ public class ContiguousSetTests
 	}
 
 	[TestMethod]
+	public void UnionWith_LazyViewOfSelf_AddsEveryProjectedElement()
+	{
+		// A view over the set is read in full before anything is added, so it neither throws
+		// "Collection was modified" nor leaves the set half-changed (ktsu-dev/Containers#169)
+		ContiguousSet<int> set = [.. new int[] { 1, 2, 3 }];
+
+		set.UnionWith(set.Select(x => x + 100));
+
+		int[] expectedElements = [1, 2, 3, 101, 102, 103];
+		CollectionAssert.AreEqual(expectedElements, set.ToArray());
+	}
+
+	[TestMethod]
 	public void ExceptWith_LazyViewOfSelf_RemovesExactlyTheMatchingElements()
 	{
 		// A view over the set is read in full before anything is removed, so it neither throws

@@ -354,7 +354,17 @@ public class ContiguousSet<T> : ISet<T>
 	{
 		Ensure.NotNull(other);
 
-		foreach (T item in other)
+		if (ReferenceEquals(other, this))
+		{
+			return;
+		}
+
+		// A lazy view over this set, such as set.Select(...), would throw "Collection was modified" after
+		// the first addition and leave the set half-changed, so anything that could read from this set is
+		// read in full before anything is added (ktsu-dev/Containers#169)
+		IEnumerable<T> items = other is T[] or List<T> or HashSet<T> ? other : [.. other];
+
+		foreach (T item in items)
 		{
 			Add(item);
 		}
