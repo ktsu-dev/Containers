@@ -23,6 +23,19 @@ internal static class Enumeration
 	}
 
 	/// <summary>
+	/// Returns <paramref name="source"/> read in full, unless it is an array, <see cref="List{T}"/> or
+	/// <see cref="HashSet{T}"/>, which cannot be a lazy view over another collection. A caller that adds to a
+	/// collection while enumerating <paramref name="source"/> uses this, because a view such as
+	/// <c>set.Select(...)</c> would throw "Collection was modified" after the first addition and leave the
+	/// collection half-changed (ktsu-dev/Containers#169).
+	/// </summary>
+	/// <typeparam name="T">The type of the elements.</typeparam>
+	/// <param name="source">The elements to enumerate.</param>
+	/// <returns><paramref name="source"/>, or a copy of its elements.</returns>
+	internal static IEnumerable<T> Detached<T>(IEnumerable<T> source) =>
+		source is T[] or List<T> or HashSet<T> ? source : [.. source];
+
+	/// <summary>
 	/// Enumerates a map's entries, throwing if the map changes before enumeration finishes.
 	/// </summary>
 	/// <typeparam name="TKey">The type of the keys.</typeparam>

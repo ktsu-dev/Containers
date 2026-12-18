@@ -354,7 +354,13 @@ public class ContiguousSet<T> : ISet<T>
 	{
 		Ensure.NotNull(other);
 
-		foreach (T item in other)
+		if (ReferenceEquals(other, this))
+		{
+			return;
+		}
+
+		// A lazy view over this set would throw after the first addition (ktsu-dev/Containers#169)
+		foreach (T item in Enumeration.Detached(other))
 		{
 			Add(item);
 		}
