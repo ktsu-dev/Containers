@@ -1,6 +1,8 @@
-## v2.2.2 (patch)
+## v2.2.3 (patch)
 
-Changes since v2.2.1:
+Changes since v2.2.2:
 
-- ci: call the shared Update SDKs workflow instead of the inline script (#168) (matt-edmondson)
+- Share UnionWith's snapshot through Enumeration.Detached (Claude)
+- Rename UnionWith's snapshot local so it no longer shadows the items field (Claude)
+- Read a lazy view of the set in full before UnionWith adds to it [patch] (Claude)
 
