@@ -282,38 +282,26 @@ public class ContiguousSet<T> : ISet<T>
 	/// </remarks>
 	public bool Remove(T item)
 	{
-		if (!uniquenessSet.Remove(item))
+		// Find the slot before changing anything, matching with the set's comparer so an item that is
+		// equal only under a custom comparer is removed from storage as well as the hash set, and
+		// comparing only same-hash pairs, so a comparer that throws leaves the set as it was (#172)
+		int index = StoredSlot.IndexOf(items, Count, item, uniquenessSet.Comparer);
+		if (index < 0 || !uniquenessSet.Remove(item))
 		{
 			// Element doesn't exist
 			return false;
 		}
 
-		// Find and remove from the array, matching with the set's comparer so an item that is
-		// equal only under a custom comparer is removed from storage as well as the hash set
-		IEqualityComparer<T> comparer = uniquenessSet.Comparer;
-		int index = -1;
-		for (int i = 0; i < Count; i++)
+		Count--;
+		version++;
+		if (index < Count)
 		{
-			if (comparer.Equals(items[i], item))
-			{
-				index = i;
-				break;
-			}
+			Array.Copy(items, index + 1, items, index, Count - index);
 		}
 
-		if (index >= 0)
+		if (SlotClearing.IsNeeded<T>())
 		{
-			Count--;
-			version++;
-			if (index < Count)
-			{
-				Array.Copy(items, index + 1, items, index, Count - index);
-			}
-
-			if (SlotClearing.IsNeeded<T>())
-			{
-				items[Count] = default!;
-			}
+			items[Count] = default!;
 		}
 
 		return true;
