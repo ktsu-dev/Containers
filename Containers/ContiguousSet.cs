@@ -442,7 +442,8 @@ public class ContiguousSet<T> : ISet<T>
 			return;
 		}
 
-		int write = TwoPassRemoval.Compact<T, ArraySegment<T>>(live, drop, item => uniquenessSet.Remove(item));
+		TwoPassRemoval.RemoveFromIndex<T, ArraySegment<T>>(live, drop, uniquenessSet);
+		int write = TwoPassRemoval.Compact<T, ArraySegment<T>>(live, drop);
 
 		if (SlotClearing.IsNeeded<T>())
 		{
