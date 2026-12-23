@@ -1,7 +1,6 @@
-## v2.2.4 (patch)
+## v2.2.5-pre.1 (prerelease)
 
-Changes since v2.2.3:
+Changes since v2.2.4:
 
-- [patch] Remove dropped elements from a set's index before compacting (Claude)
-- Find the slot before changing anything in a set's Remove [patch] (Claude)
+- Bump Polyfill from 12.0.0 to 12.1.0 (dependabot[bot])
 
