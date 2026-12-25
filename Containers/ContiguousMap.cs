@@ -516,15 +516,88 @@ public class ContiguousMap<TKey, TValue>
 	/// </summary>
 	/// <returns>An enumerator for the map.</returns>
 	/// <remarks>
-	/// Enumeration benefits from the contiguous memory layout with optimal cache performance.
+	/// The enumerator is a struct, so a <c>foreach</c> over the map itself allocates nothing and calls
+	/// <see cref="Enumerator.MoveNext"/> and <see cref="Enumerator.Current"/> directly, as it does over a
+	/// <see cref="Dictionary{TKey, TValue}"/> (ktsu-dev/Containers#134).
 	/// </remarks>
-	public IEnumerator<KeyValuePair<TKey, TValue>> GetEnumerator() => Enumeration.Pairs(this);
+	public Enumerator GetEnumerator() => new(this);
+
+	/// <inheritdoc />
+	IEnumerator<KeyValuePair<TKey, TValue>> IEnumerable<KeyValuePair<TKey, TValue>>.GetEnumerator() => GetEnumerator();
 
 	/// <summary>
 	/// Returns an enumerator that iterates through the map.
 	/// </summary>
 	/// <returns>An enumerator for the map.</returns>
 	IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+	/// <summary>
+	/// Enumerates the elements of a <see cref="ContiguousMap{TKey, TValue}"/> without allocating.
+	/// </summary>
+	/// <remarks>
+	/// The version is captured when the enumerator is created, not on the first <see cref="MoveNext"/>, and every
+	/// <see cref="MoveNext"/> throws <see cref="InvalidOperationException"/> once the map has changed, as
+	/// <see cref="Dictionary{TKey, TValue}"/>'s enumerator does.
+	/// </remarks>
+	[System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1815:Override equals and operator equals on value types", Justification = "An enumerator is not compared, like List<T>.Enumerator.")]
+	public struct Enumerator : IEnumerator<KeyValuePair<TKey, TValue>>
+	{
+		private readonly ContiguousMap<TKey, TValue> owner;
+		private readonly int expected;
+		private int index;
+
+		internal Enumerator(ContiguousMap<TKey, TValue> owner)
+		{
+			this.owner = owner;
+			expected = owner.version;
+			index = 0;
+			Current = default!;
+		}
+
+		/// <summary>
+		/// Gets the element at the enumerator's position.
+		/// </summary>
+		public KeyValuePair<TKey, TValue> Current { readonly get; private set; }
+
+		/// <inheritdoc />
+		readonly object? IEnumerator.Current => Current;
+
+		/// <summary>
+		/// Advances to the next element.
+		/// </summary>
+		/// <returns><see langword="true"/> if there was another element; <see langword="false"/> at the end.</returns>
+		/// <exception cref="InvalidOperationException">The map was modified after the enumerator was created.</exception>
+		public bool MoveNext()
+		{
+			Enumeration.ThrowIfModified(expected, owner.version);
+
+			if (index < owner.Count)
+			{
+				Current = new(owner.items[index].Key, owner.items[index].Value);
+				index++;
+				return true;
+			}
+
+			Current = default!;
+			return false;
+		}
+
+		/// <summary>
+		/// Moves the enumerator back before the first element.
+		/// </summary>
+		/// <exception cref="InvalidOperationException">The map was modified after the enumerator was created.</exception>
+		public void Reset()
+		{
+			Enumeration.ThrowIfModified(expected, owner.version);
+			index = 0;
+			Current = default!;
+		}
+
+		/// <inheritdoc />
+		public readonly void Dispose()
+		{
+		}
+	}
 
 	/// <summary>
 	/// Ensures that the map has enough capacity for the specified number of elements.
