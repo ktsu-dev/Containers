@@ -339,55 +339,34 @@ public class ContiguousSet<T> : ISet<T>
 	public struct Enumerator : IEnumerator<T>
 	{
 		private readonly ContiguousSet<T> owner;
-		private readonly int expected;
-		private int index;
+		private ArrayCursor<T> cursor;
 
 		internal Enumerator(ContiguousSet<T> owner)
 		{
 			this.owner = owner;
-			expected = owner.version;
-			index = 0;
-			Current = default!;
+			cursor = new(owner.version);
 		}
 
 		/// <summary>
 		/// Gets the element at the enumerator's position.
 		/// </summary>
-		public T Current { readonly get; private set; }
+		public readonly T Current => cursor.Current;
 
 		/// <inheritdoc />
-		readonly object? IEnumerator.Current => Current;
+		readonly object? IEnumerator.Current => cursor.Current;
 
 		/// <summary>
 		/// Advances to the next element.
 		/// </summary>
 		/// <returns><see langword="true"/> if there was another element; <see langword="false"/> at the end.</returns>
 		/// <exception cref="InvalidOperationException">The set was modified after the enumerator was created.</exception>
-		public bool MoveNext()
-		{
-			Enumeration.ThrowIfModified(expected, owner.version);
-
-			if (index < owner.Count)
-			{
-				Current = owner.items[index];
-				index++;
-				return true;
-			}
-
-			Current = default!;
-			return false;
-		}
+		public bool MoveNext() => cursor.MoveNext(owner.items, owner.Count, owner.version);
 
 		/// <summary>
 		/// Moves the enumerator back before the first element.
 		/// </summary>
 		/// <exception cref="InvalidOperationException">The set was modified after the enumerator was created.</exception>
-		public void Reset()
-		{
-			Enumeration.ThrowIfModified(expected, owner.version);
-			index = 0;
-			Current = default!;
-		}
+		public void Reset() => cursor.Reset(owner.version);
 
 		/// <inheritdoc />
 		public readonly void Dispose()
