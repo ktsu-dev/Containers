@@ -336,26 +336,88 @@ public class ContiguousCollection<T> : IList<T>, IReadOnlyList<T>
 	/// </summary>
 	/// <returns>An enumerator for the collection.</returns>
 	/// <remarks>
-	/// Enumeration benefits from the contiguous memory layout with optimal cache performance.
+	/// The enumerator is a struct, so a <c>foreach</c> over the collection itself allocates nothing and calls
+	/// <see cref="Enumerator.MoveNext"/> and <see cref="Enumerator.Current"/> directly, as it does over a
+	/// <see cref="List{T}"/> (ktsu-dev/Containers#134).
 	/// </remarks>
-	public IEnumerator<T> GetEnumerator() => Enumerate(version);
+	public Enumerator GetEnumerator() => new(this);
 
-	private IEnumerator<T> Enumerate(int expected)
-	{
-		for (int i = 0; i < Count; i++)
-		{
-			Enumeration.ThrowIfModified(expected, version);
-			yield return items[i];
-		}
-
-		Enumeration.ThrowIfModified(expected, version);
-	}
+	/// <inheritdoc />
+	IEnumerator<T> IEnumerable<T>.GetEnumerator() => GetEnumerator();
 
 	/// <summary>
 	/// Returns an enumerator that iterates through the collection.
 	/// </summary>
 	/// <returns>An enumerator for the collection.</returns>
 	IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+	/// <summary>
+	/// Enumerates the elements of a <see cref="ContiguousCollection{T}"/> without allocating.
+	/// </summary>
+	/// <remarks>
+	/// The version is captured when the enumerator is created, not on the first <see cref="MoveNext"/>, and every
+	/// <see cref="MoveNext"/> throws <see cref="InvalidOperationException"/> once the collection has changed, as
+	/// <see cref="List{T}"/>'s enumerator does.
+	/// </remarks>
+	[System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1815:Override equals and operator equals on value types", Justification = "An enumerator is not compared, like List<T>.Enumerator.")]
+	public struct Enumerator : IEnumerator<T>
+	{
+		private readonly ContiguousCollection<T> owner;
+		private readonly int expected;
+		private int index;
+
+		internal Enumerator(ContiguousCollection<T> owner)
+		{
+			this.owner = owner;
+			expected = owner.version;
+			index = 0;
+			Current = default!;
+		}
+
+		/// <summary>
+		/// Gets the element at the enumerator's position.
+		/// </summary>
+		public T Current { readonly get; private set; }
+
+		/// <inheritdoc />
+		readonly object? IEnumerator.Current => Current;
+
+		/// <summary>
+		/// Advances to the next element.
+		/// </summary>
+		/// <returns><see langword="true"/> if there was another element; <see langword="false"/> at the end.</returns>
+		/// <exception cref="InvalidOperationException">The collection was modified after the enumerator was created.</exception>
+		public bool MoveNext()
+		{
+			Enumeration.ThrowIfModified(expected, owner.version);
+
+			if (index < owner.Count)
+			{
+				Current = owner.items[index];
+				index++;
+				return true;
+			}
+
+			Current = default!;
+			return false;
+		}
+
+		/// <summary>
+		/// Moves the enumerator back before the first element.
+		/// </summary>
+		/// <exception cref="InvalidOperationException">The collection was modified after the enumerator was created.</exception>
+		public void Reset()
+		{
+			Enumeration.ThrowIfModified(expected, owner.version);
+			index = 0;
+			Current = default!;
+		}
+
+		/// <inheritdoc />
+		public readonly void Dispose()
+		{
+		}
+	}
 
 	/// <summary>
 	/// Creates a shallow copy of the collection.

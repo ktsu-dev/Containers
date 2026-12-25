@@ -312,26 +312,88 @@ public class ContiguousSet<T> : ISet<T>
 	/// </summary>
 	/// <returns>An enumerator for the set.</returns>
 	/// <remarks>
-	/// Enumeration benefits from the contiguous memory layout with optimal cache performance.
+	/// The enumerator is a struct, so a <c>foreach</c> over the set itself allocates nothing and calls
+	/// <see cref="Enumerator.MoveNext"/> and <see cref="Enumerator.Current"/> directly, as it does over a
+	/// <see cref="HashSet{T}"/> (ktsu-dev/Containers#134).
 	/// </remarks>
-	public IEnumerator<T> GetEnumerator() => Enumerate(version);
+	public Enumerator GetEnumerator() => new(this);
 
-	private IEnumerator<T> Enumerate(int expected)
-	{
-		for (int i = 0; i < Count; i++)
-		{
-			Enumeration.ThrowIfModified(expected, version);
-			yield return items[i];
-		}
-
-		Enumeration.ThrowIfModified(expected, version);
-	}
+	/// <inheritdoc />
+	IEnumerator<T> IEnumerable<T>.GetEnumerator() => GetEnumerator();
 
 	/// <summary>
 	/// Returns an enumerator that iterates through the set.
 	/// </summary>
 	/// <returns>An enumerator for the set.</returns>
 	IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+	/// <summary>
+	/// Enumerates the elements of a <see cref="ContiguousSet{T}"/> without allocating.
+	/// </summary>
+	/// <remarks>
+	/// The version is captured when the enumerator is created, not on the first <see cref="MoveNext"/>, and every
+	/// <see cref="MoveNext"/> throws <see cref="InvalidOperationException"/> once the set has changed, as
+	/// <see cref="HashSet{T}"/>'s enumerator does.
+	/// </remarks>
+	[System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1815:Override equals and operator equals on value types", Justification = "An enumerator is not compared, like List<T>.Enumerator.")]
+	public struct Enumerator : IEnumerator<T>
+	{
+		private readonly ContiguousSet<T> owner;
+		private readonly int expected;
+		private int index;
+
+		internal Enumerator(ContiguousSet<T> owner)
+		{
+			this.owner = owner;
+			expected = owner.version;
+			index = 0;
+			Current = default!;
+		}
+
+		/// <summary>
+		/// Gets the element at the enumerator's position.
+		/// </summary>
+		public T Current { readonly get; private set; }
+
+		/// <inheritdoc />
+		readonly object? IEnumerator.Current => Current;
+
+		/// <summary>
+		/// Advances to the next element.
+		/// </summary>
+		/// <returns><see langword="true"/> if there was another element; <see langword="false"/> at the end.</returns>
+		/// <exception cref="InvalidOperationException">The set was modified after the enumerator was created.</exception>
+		public bool MoveNext()
+		{
+			Enumeration.ThrowIfModified(expected, owner.version);
+
+			if (index < owner.Count)
+			{
+				Current = owner.items[index];
+				index++;
+				return true;
+			}
+
+			Current = default!;
+			return false;
+		}
+
+		/// <summary>
+		/// Moves the enumerator back before the first element.
+		/// </summary>
+		/// <exception cref="InvalidOperationException">The set was modified after the enumerator was created.</exception>
+		public void Reset()
+		{
+			Enumeration.ThrowIfModified(expected, owner.version);
+			index = 0;
+			Current = default!;
+		}
+
+		/// <inheritdoc />
+		public readonly void Dispose()
+		{
+		}
+	}
 
 	/// <summary>
 	/// Modifies the current set to contain all elements that are present in itself, the specified collection, or both.

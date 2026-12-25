@@ -573,7 +573,7 @@ public class ContiguousCollectionTests
 		foreach (Action<ContiguousCollection<int>> mutate in mutations)
 		{
 			ContiguousCollection<int> collection = [1, 2, 3];
-			using IEnumerator<int> enumerator = collection.GetEnumerator();
+			using IEnumerator<int> enumerator = ((IEnumerable<int>)collection).GetEnumerator();
 			Assert.IsTrue(enumerator.MoveNext());
 
 			mutate(collection);
@@ -586,7 +586,7 @@ public class ContiguousCollectionTests
 	public void Enumerate_ChangedBeforeTheFirstMoveNext_Throws()
 	{
 		ContiguousCollection<int> collection = [1, 2, 3];
-		using IEnumerator<int> enumerator = collection.GetEnumerator();
+		using IEnumerator<int> enumerator = ((IEnumerable<int>)collection).GetEnumerator();
 
 		collection.Add(4);
 
@@ -597,7 +597,7 @@ public class ContiguousCollectionTests
 	public void Enumerate_ChangedAfterTheLastElement_Throws()
 	{
 		ContiguousCollection<int> collection = [1, 2];
-		using IEnumerator<int> enumerator = collection.GetEnumerator();
+		using IEnumerator<int> enumerator = ((IEnumerable<int>)collection).GetEnumerator();
 		Assert.IsTrue(enumerator.MoveNext());
 		Assert.IsTrue(enumerator.MoveNext());
 
@@ -658,7 +658,7 @@ public class ContiguousCollectionTests
 	{
 		ContiguousCollection<int> collection = [1, 2, 3];
 		IList<int> list = AsList(collection);
-		using IEnumerator<int> enumerator = collection.GetEnumerator();
+		using IEnumerator<int> enumerator = ((IEnumerable<int>)collection).GetEnumerator();
 		Assert.IsTrue(enumerator.MoveNext());
 
 		list[0] = 9;
