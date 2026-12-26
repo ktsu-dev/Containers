@@ -47,9 +47,17 @@ public class InsertionOrderMap<TKey, TValue>
 	}
 
 	/// <summary>
-	/// The internal list that stores key-value pairs in insertion order by key.
+	/// The internal list that stores key-value pairs in insertion order by key. The live entries are
+	/// <c>items[head..]</c>; the slots before <see cref="head"/> are vacated ones awaiting compaction.
 	/// </summary>
 	private readonly List<Entry> items;
+
+	/// <summary>
+	/// The position in <see cref="items"/> of the oldest live entry. Removing an entry from the front half moves the
+	/// entries before it up one slot and advances this, so removing oldest-first costs O(1) rather than reindexing
+	/// every remaining entry (ktsu-dev/Containers#101).
+	/// </summary>
+	private int head;
 
 	/// <summary>
 	/// Incremented by every change, so an enumerator can tell the collection changed under it.
@@ -60,20 +68,26 @@ public class InsertionOrderMap<TKey, TValue>
 	int IVersionedEntries<TKey, TValue>.Version => version;
 
 	/// <inheritdoc />
-	TKey IVersionedEntries<TKey, TValue>.KeyAt(int index) => items[index].Key;
+	TKey IVersionedEntries<TKey, TValue>.KeyAt(int index) => EntryAt(index).Key;
 
 	/// <inheritdoc />
-	TValue IVersionedEntries<TKey, TValue>.ValueAt(int index) => items[index].Value;
+	TValue IVersionedEntries<TKey, TValue>.ValueAt(int index) => EntryAt(index).Value;
 
 	/// <summary>
-	/// The internal dictionary used for fast key-based lookups.
+	/// Gets the live entry at an insertion-order index, skipping the vacated slots before <see cref="head"/>.
+	/// </summary>
+	private Entry EntryAt(int index) => items[head + index];
+
+	/// <summary>
+	/// The internal dictionary used for fast key-based lookups. It maps each key to its entry's position in
+	/// <see cref="items"/>, not to its insertion-order index.
 	/// </summary>
 	private readonly Dictionary<TKey, int> keyToIndex;
 
 	/// <summary>
 	/// Gets the number of key-value pairs in the map.
 	/// </summary>
-	public int Count => items.Count;
+	public int Count => items.Count - head;
 
 	/// <summary>
 	/// Gets a value indicating whether the map is read-only.
@@ -267,7 +281,9 @@ public class InsertionOrderMap<TKey, TValue>
 	/// <returns>true if the element was found and removed; otherwise, false.</returns>
 	/// <exception cref="ArgumentNullException">Thrown when key is null.</exception>
 	/// <remarks>
-	/// This operation has O(n) time complexity as it may need to update indices after removal.
+	/// Removing an element moves whichever side of it is shorter, so this operation is O(min(k, n - k)) for the
+	/// element at insertion-order index k. Removing the oldest or the newest element is amortized O(1), so the map
+	/// can be emptied oldest-first, as an LRU or FIFO cache evicts, in O(n) total.
 	/// </remarks>
 	public bool Remove(TKey key)
 	{
@@ -278,19 +294,58 @@ public class InsertionOrderMap<TKey, TValue>
 			return false;
 		}
 
-		// Remove from the list
-		items.RemoveAt(index);
-		version++;
 		keyToIndex.Remove(key);
+		version++;
 
-		// Update indices in the dictionary for all elements after the removed one
-		for (int i = index; i < items.Count; i++)
+		if (index - head < Count / 2)
 		{
-			TKey itemKey = items[i].Key;
-			keyToIndex[itemKey] = i;
+			// Front half: move the older entries up one slot over the removed one, and vacate the head slot
+			for (int i = index; i > head; i--)
+			{
+				Entry moved = items[i - 1];
+				items[i] = moved;
+				keyToIndex[moved.Key] = i;
+			}
+
+			items[head] = default;
+			head++;
+
+			// Drop the vacated slots once they are at least half the list, so the cost is amortized over the
+			// removals that made them and the list does not grow without bound under add-newest, remove-oldest use
+			if (head >= items.Count - head)
+			{
+				Compact();
+			}
+		}
+		else
+		{
+			// Back half: close the gap by moving the newer entries down one slot
+			items.RemoveAt(index);
+			ReindexFrom(index);
 		}
 
 		return true;
+	}
+
+	/// <summary>
+	/// Removes the vacated slots before <see cref="head"/>, moving every live entry to the front of the list.
+	/// </summary>
+	private void Compact()
+	{
+		items.RemoveRange(0, head);
+		head = 0;
+		ReindexFrom(0);
+	}
+
+	/// <summary>
+	/// Points each key from <paramref name="start"/> to the end of <see cref="items"/> at its entry's position.
+	/// </summary>
+	private void ReindexFrom(int start)
+	{
+		for (int position = start; position < items.Count; position++)
+		{
+			keyToIndex[items[position].Key] = position;
+		}
 	}
 
 	/// <summary>
@@ -345,6 +400,7 @@ public class InsertionOrderMap<TKey, TValue>
 	public void Clear()
 	{
 		items.Clear();
+		head = 0;
 		version++;
 		keyToIndex.Clear();
 	}
@@ -372,9 +428,9 @@ public class InsertionOrderMap<TKey, TValue>
 		ArgumentOutOfRangeException.ThrowIfGreaterThan(arrayIndex, array.Length);
 		ArgumentOutOfRangeException.ThrowIfGreaterThan(Count, array.Length - arrayIndex);
 
-		for (int i = 0; i < items.Count; i++)
+		for (int i = 0; i < Count; i++)
 		{
-			Entry entry = items[i];
+			Entry entry = EntryAt(i);
 			array[arrayIndex + i] = new KeyValuePair<TKey, TValue>(entry.Key, entry.Value);
 		}
 	}
@@ -436,9 +492,9 @@ public class InsertionOrderMap<TKey, TValue>
 			ArgumentOutOfRangeException.ThrowIfGreaterThan(arrayIndex, array.Length);
 			ArgumentOutOfRangeException.ThrowIfGreaterThan(Count, array.Length - arrayIndex);
 
-			for (int i = 0; i < map.items.Count; i++)
+			for (int i = 0; i < map.Count; i++)
 			{
-				array[arrayIndex + i] = map.items[i].Key;
+				array[arrayIndex + i] = map.EntryAt(i).Key;
 			}
 		}
 
@@ -465,8 +521,9 @@ public class InsertionOrderMap<TKey, TValue>
 		public bool Remove(TValue item) =>
 			throw new NotSupportedException("Values collection is read-only.");
 
+		// Only the live entries: a vacated slot before head holds a default value that is not in the map
 		public bool Contains(TValue item) =>
-			map.items.Any(entry => EqualityComparer<TValue>.Default.Equals(entry.Value, item));
+			map.items.Skip(map.head).Any(entry => EqualityComparer<TValue>.Default.Equals(entry.Value, item));
 
 		public void CopyTo(TValue[] array, int arrayIndex)
 		{
@@ -475,9 +532,9 @@ public class InsertionOrderMap<TKey, TValue>
 			ArgumentOutOfRangeException.ThrowIfGreaterThan(arrayIndex, array.Length);
 			ArgumentOutOfRangeException.ThrowIfGreaterThan(Count, array.Length - arrayIndex);
 
-			for (int i = 0; i < map.items.Count; i++)
+			for (int i = 0; i < map.Count; i++)
 			{
-				array[arrayIndex + i] = map.items[i].Value;
+				array[arrayIndex + i] = map.EntryAt(i).Value;
 			}
 		}
 

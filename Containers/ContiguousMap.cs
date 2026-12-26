@@ -413,6 +413,77 @@ public class ContiguousMap<TKey, TValue>
 	}
 
 	/// <summary>
+	/// Removes every element that matches a predicate, keeping the rest in insertion order.
+	/// </summary>
+	/// <param name="match">The predicate that returns true for each element to remove.</param>
+	/// <returns>The number of elements removed.</returns>
+	/// <exception cref="ArgumentNullException">Thrown when match is null.</exception>
+	/// <remarks>
+	/// This operation is O(n) however many elements it removes: the kept elements are moved down once and
+	/// reindexed once, where removing them one at a time with <see cref="Remove(TKey)"/> costs O(n) each, so
+	/// evicting the oldest k elements that way is O(n * k) (ktsu-dev/Containers#101). If the predicate throws, the
+	/// elements removed before it threw stay removed and every other element is kept.
+	/// </remarks>
+	public int RemoveWhere(Predicate<KeyValuePair<TKey, TValue>> match)
+	{
+		Ensure.NotNull(match);
+
+		int write = 0;
+		int read = 0;
+		try
+		{
+			for (; read < Count; read++)
+			{
+				Entry entry = items[read];
+				if (match(new KeyValuePair<TKey, TValue>(entry.Key, entry.Value)))
+				{
+					keyToIndex.Remove(entry.Key);
+					continue;
+				}
+
+				MoveEntry(read, write);
+				write++;
+			}
+		}
+		finally
+		{
+			// Normally nothing is left to move. After a throwing predicate, keep every element it had not decided on.
+			for (; read < Count; read++)
+			{
+				MoveEntry(read, write);
+				write++;
+			}
+
+			int removed = Count - write;
+			if (removed > 0)
+			{
+				if (SlotClearing.IsNeeded<Entry>())
+				{
+					Array.Clear(items, write, removed);
+				}
+
+				Count = write;
+				version++;
+			}
+		}
+
+		return read - write;
+	}
+
+	/// <summary>
+	/// Moves the entry at <paramref name="from"/> down to <paramref name="to"/> and reindexes it.
+	/// </summary>
+	private void MoveEntry(int from, int to)
+	{
+		if (from != to)
+		{
+			Entry entry = items[from];
+			items[to] = entry;
+			keyToIndex[entry.Key] = to;
+		}
+	}
+
+	/// <summary>
 	/// Determines whether the map contains the specified key.
 	/// </summary>
 	/// <param name="key">The key to locate.</param>
