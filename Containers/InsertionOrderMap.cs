@@ -68,10 +68,15 @@ public class InsertionOrderMap<TKey, TValue>
 	int IVersionedEntries<TKey, TValue>.Version => version;
 
 	/// <inheritdoc />
-	TKey IVersionedEntries<TKey, TValue>.KeyAt(int index) => items[head + index].Key;
+	TKey IVersionedEntries<TKey, TValue>.KeyAt(int index) => EntryAt(index).Key;
 
 	/// <inheritdoc />
-	TValue IVersionedEntries<TKey, TValue>.ValueAt(int index) => items[head + index].Value;
+	TValue IVersionedEntries<TKey, TValue>.ValueAt(int index) => EntryAt(index).Value;
+
+	/// <summary>
+	/// Gets the live entry at an insertion-order index, skipping the vacated slots before <see cref="head"/>.
+	/// </summary>
+	private Entry EntryAt(int index) => items[head + index];
 
 	/// <summary>
 	/// The internal dictionary used for fast key-based lookups. It maps each key to its entry's position in
@@ -316,10 +321,7 @@ public class InsertionOrderMap<TKey, TValue>
 		{
 			// Back half: close the gap by moving the newer entries down one slot
 			items.RemoveAt(index);
-			for (int i = index; i < items.Count; i++)
-			{
-				keyToIndex[items[i].Key] = i;
-			}
+			ReindexFrom(index);
 		}
 
 		return true;
@@ -332,9 +334,17 @@ public class InsertionOrderMap<TKey, TValue>
 	{
 		items.RemoveRange(0, head);
 		head = 0;
-		for (int i = 0; i < items.Count; i++)
+		ReindexFrom(0);
+	}
+
+	/// <summary>
+	/// Points each key from <paramref name="start"/> to the end of <see cref="items"/> at its entry's position.
+	/// </summary>
+	private void ReindexFrom(int start)
+	{
+		for (int position = start; position < items.Count; position++)
 		{
-			keyToIndex[items[i].Key] = i;
+			keyToIndex[items[position].Key] = position;
 		}
 	}
 
@@ -420,7 +430,7 @@ public class InsertionOrderMap<TKey, TValue>
 
 		for (int i = 0; i < Count; i++)
 		{
-			Entry entry = items[head + i];
+			Entry entry = EntryAt(i);
 			array[arrayIndex + i] = new KeyValuePair<TKey, TValue>(entry.Key, entry.Value);
 		}
 	}
@@ -484,7 +494,7 @@ public class InsertionOrderMap<TKey, TValue>
 
 			for (int i = 0; i < map.Count; i++)
 			{
-				array[arrayIndex + i] = map.items[map.head + i].Key;
+				array[arrayIndex + i] = map.EntryAt(i).Key;
 			}
 		}
 
@@ -511,18 +521,9 @@ public class InsertionOrderMap<TKey, TValue>
 		public bool Remove(TValue item) =>
 			throw new NotSupportedException("Values collection is read-only.");
 
-		public bool Contains(TValue item)
-		{
-			for (int i = map.head; i < map.items.Count; i++)
-			{
-				if (EqualityComparer<TValue>.Default.Equals(map.items[i].Value, item))
-				{
-					return true;
-				}
-			}
-
-			return false;
-		}
+		// Only the live entries: a vacated slot before head holds a default value that is not in the map
+		public bool Contains(TValue item) =>
+			map.items.Skip(map.head).Any(entry => EqualityComparer<TValue>.Default.Equals(entry.Value, item));
 
 		public void CopyTo(TValue[] array, int arrayIndex)
 		{
@@ -533,7 +534,7 @@ public class InsertionOrderMap<TKey, TValue>
 
 			for (int i = 0; i < map.Count; i++)
 			{
-				array[arrayIndex + i] = map.items[map.head + i].Value;
+				array[arrayIndex + i] = map.EntryAt(i).Value;
 			}
 		}
 
