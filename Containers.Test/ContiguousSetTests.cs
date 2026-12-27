@@ -594,7 +594,7 @@ public class ContiguousSetTests
 		foreach (Action<ContiguousSet<int>> mutate in mutations)
 		{
 			ContiguousSet<int> set = [1, 2, 3];
-			using IEnumerator<int> enumerator = set.GetEnumerator();
+			using IEnumerator<int> enumerator = ((IEnumerable<int>)set).GetEnumerator();
 			Assert.IsTrue(enumerator.MoveNext());
 
 			mutate(set);
@@ -706,7 +706,7 @@ public class ContiguousSetTests
 	public void IntersectWith_RemovingElements_InvalidatesEnumerators()
 	{
 		ContiguousSet<int> set = [1, 2, 3];
-		using IEnumerator<int> enumerator = set.GetEnumerator();
+		using IEnumerator<int> enumerator = ((IEnumerable<int>)set).GetEnumerator();
 		Assert.IsTrue(enumerator.MoveNext());
 
 		set.IntersectWith([2]);

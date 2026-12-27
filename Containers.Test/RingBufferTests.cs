@@ -596,7 +596,7 @@ public class RingBufferTests
 	public void Enumerate_ModifiedAfterLastElement_ThrowsOnFinalMoveNext()
 	{
 		RingBuffer<int> buffer = new([1, 2], 2);
-		using IEnumerator<int> enumerator = buffer.GetEnumerator();
+		using IEnumerator<int> enumerator = ((IEnumerable<int>)buffer).GetEnumerator();
 		Assert.IsTrue(enumerator.MoveNext());
 		Assert.IsTrue(enumerator.MoveNext());
 

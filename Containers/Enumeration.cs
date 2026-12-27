@@ -83,3 +83,53 @@ internal static class Enumeration
 		ThrowIfModified(expected, map.Version);
 	}
 }
+
+/// <summary>
+/// The position, captured version and current element of a struct enumerator over a container that stores its
+/// elements in the first <c>count</c> slots of an array, shared by <see cref="ContiguousCollection{T}.Enumerator"/>
+/// and <see cref="ContiguousSet{T}.Enumerator"/> (ktsu-dev/Containers#134).
+/// </summary>
+/// <remarks>
+/// The array, count and version are passed in on each call rather than captured, because the container replaces
+/// its array as it grows; a change that does so also changes the version, which <see cref="MoveNext"/> checks first.
+/// </remarks>
+/// <typeparam name="T">The type of the elements.</typeparam>
+/// <param name="expected">The container's version when enumeration began.</param>
+internal struct ArrayCursor<T>(int expected)
+{
+	private int index;
+
+	/// <summary>Gets the element at the cursor's position.</summary>
+	internal T Current { readonly get; private set; } = default!;
+
+	/// <summary>Advances to the next element.</summary>
+	/// <param name="items">The container's array.</param>
+	/// <param name="count">How many slots of the array hold elements.</param>
+	/// <param name="version">The container's version now.</param>
+	/// <returns><see langword="true"/> if there was another element; <see langword="false"/> at the end.</returns>
+	/// <exception cref="InvalidOperationException">The container was modified after enumeration began.</exception>
+	internal bool MoveNext(T[] items, int count, int version)
+	{
+		Enumeration.ThrowIfModified(expected, version);
+
+		if (index < count)
+		{
+			Current = items[index];
+			index++;
+			return true;
+		}
+
+		Current = default!;
+		return false;
+	}
+
+	/// <summary>Moves the cursor back before the first element.</summary>
+	/// <param name="version">The container's version now.</param>
+	/// <exception cref="InvalidOperationException">The container was modified after enumeration began.</exception>
+	internal void Reset(int version)
+	{
+		Enumeration.ThrowIfModified(expected, version);
+		index = 0;
+		Current = default!;
+	}
+}
